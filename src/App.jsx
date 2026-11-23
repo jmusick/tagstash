@@ -909,6 +909,30 @@ function App() {
           <div className="bookmark-edit-form">
             <div className="form-group">
               <div className="field-header">
+                <label htmlFor={`edit-title-${bookmark.id}`}>Title</label>
+                <button
+                  type="button"
+                  className="btn-field-action"
+                  onClick={handleFetchEditTitle}
+                  disabled={!editFormData.url.trim() || fetchingEditTitle}
+                >
+                  <RefreshCw size={13} />
+                  <span>{fetchingEditTitle ? 'Fetching...' : 'Fetch Title'}</span>
+                  <ActionInfo text="Attempts to read page metadata and replace the title field with the page title." />
+                </button>
+              </div>
+              <input
+                id={`edit-title-${bookmark.id}`}
+                type="text"
+                name="title"
+                value={editFormData.title}
+                onChange={handleEditInputChange}
+                maxLength={INPUT_LIMITS.title}
+                required
+              />
+            </div>
+            <div className="form-group">
+              <div className="field-header">
                 <label htmlFor={`edit-url-${bookmark.id}`}>URL</label>
                 {editFormData.url && (
                   <div className="field-actions">
@@ -938,30 +962,6 @@ function App() {
                 value={editFormData.url}
                 onChange={handleEditInputChange}
                 maxLength={INPUT_LIMITS.url}
-                required
-              />
-            </div>
-            <div className="form-group">
-              <div className="field-header">
-                <label htmlFor={`edit-title-${bookmark.id}`}>Title</label>
-                <button
-                  type="button"
-                  className="btn-field-action"
-                  onClick={handleFetchEditTitle}
-                  disabled={!editFormData.url.trim() || fetchingEditTitle}
-                >
-                  <RefreshCw size={13} />
-                  <span>{fetchingEditTitle ? 'Fetching...' : 'Fetch Title'}</span>
-                  <ActionInfo text="Attempts to read page metadata and replace the title field with the page title." />
-                </button>
-              </div>
-              <input
-                id={`edit-title-${bookmark.id}`}
-                type="text"
-                name="title"
-                value={editFormData.title}
-                onChange={handleEditInputChange}
-                maxLength={INPUT_LIMITS.title}
                 required
               />
             </div>
@@ -1403,6 +1403,19 @@ function App() {
               )}
               <form onSubmit={handleSubmit}>
                 <div className="form-group">
+                  <label htmlFor="title">Title *</label>
+                  <input
+                    type="text"
+                    id="title"
+                    name="title"
+                    value={formData.title}
+                    onChange={handleInputChange}
+                    maxLength={INPUT_LIMITS.title}
+                    placeholder="Page title"
+                    required
+                  />
+                </div>
+                <div className="form-group">
                   <div className="field-header">
                     <label htmlFor="url">URL *</label>
                     {formData.url && (
@@ -1427,19 +1440,6 @@ function App() {
                     onBlur={() => handleFetchDescription(false)}
                     maxLength={INPUT_LIMITS.url}
                     placeholder="https://example.com"
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label htmlFor="title">Title *</label>
-                  <input
-                    type="text"
-                    id="title"
-                    name="title"
-                    value={formData.title}
-                    onChange={handleInputChange}
-                    maxLength={INPUT_LIMITS.title}
-                    placeholder="Page title"
                     required
                   />
                 </div>
