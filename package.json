@@ -32,12 +32,12 @@
     "test:a11y": "node scripts/a11y-audit.mjs"
   },
   "dependencies": {
-    "axios": "^1.21.0",
+    "axios": "^1.21.1",
     "bcryptjs": "^3.0.3",
     "d3-force": "^3.0.1",
-    "jose": "^6.2.15",
-    "lucide-react": "^1.68.0",
-    "markdown-to-jsx": "9.10.5",
+    "jose": "^6.2.18",
+    "lucide-react": "^1.79.0",
+    "markdown-to-jsx": "9.11.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.5"
@@ -46,16 +46,16 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
-    "axe-core": "4.14.0",
-    "concurrently": "^10.0.6",
+    "axe-core": "4.14.1",
+    "concurrently": "^10.0.7",
     "eslint": "^9.15.0",
     "eslint-plugin-react": "^7.37.2",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.7",
+    "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.14.0",
-    "playwright-core": "1.64.1",
-    "vite": "^8.3.5",
-    "wrangler": "^4.157.0"
+    "playwright-core": "1.65.1",
+    "vite": "^8.3.8",
+    "wrangler": "^4.167.0"
   },
   "overrides": {
     "undici": "^7.30.1"
