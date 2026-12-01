@@ -62,6 +62,20 @@ test('an unknown SPA address stays a real nonindexable 404', async () => {
   assert.equal(response.headers.get('X-Robots-Tag'), 'noindex')
 })
 
+test('a missing hashed asset is a 404 that browsers and the edge never keep', async () => {
+  // Pages answers a missing /assets/* file with the SPA shell, and _headers has already
+  // marked it immutable for a year. Kept, that 404 would break the site for that browser
+  // until the bundle's hash changed, even once the file exists (seen after v1.56.0).
+  const response = await onRequest({
+    request: new Request('https://tagsta.sh/assets/index-DOcXfJNz.js'),
+    next: async () => new Response('<div id="root"></div>', {
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'public, max-age=31536000, immutable' },
+    }),
+  })
+  assert.equal(response.status, 404)
+  assert.equal(response.headers.get('Cache-Control'), 'no-store')
+})
+
 test('owner pages are real 200 responses rather than the SPA 404', async () => {
   for (const path of ['/trash', '/tags', '/settings', '/duplicates', '/map', '/share']) {
     const response = await onRequest({

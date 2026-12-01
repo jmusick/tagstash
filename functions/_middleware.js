@@ -15,5 +15,8 @@ export async function onRequest({ request, next }) {
   }
   const headers = new Headers(response.headers);
   headers.set('X-Robots-Tag', 'noindex');
+  // The shell may arrive with /assets/*'s year-long immutable caching from _headers. A cached
+  // 404 for a bundle that was still deploying would break the site for that browser.
+  headers.set('Cache-Control', 'no-store');
   return new Response(response.body, { status: 404, headers });
 }
