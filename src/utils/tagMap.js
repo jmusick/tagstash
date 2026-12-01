@@ -121,6 +121,75 @@ export function formatSavedAgo(value, now = Date.now()) {
   return ago(Math.floor(days / 365.25), 'year')
 }
 
+// Age tint (issue #225): how long since anything was saved to a tag, in buckets from
+// freshest to most forgotten. Age is the newest `created_at` among the tag's bookmarks,
+// so tagging an old bookmark doesn't make a tag look fresh.
+export const AGE_BUCKETS = [
+  { maxDays: 30, label: 'Past month' },
+  { maxDays: 182, label: '1–6 months' },
+  { maxDays: 730, label: '6 months–2 years' },
+  { maxDays: Infinity, label: 'Over 2 years' },
+]
+
+const ageInDays = (lastSavedAt, now) => (
+  Number.isFinite(lastSavedAt) ? Math.max(0, (now - lastSavedAt) / DAY_MS) : null
+)
+
+// Index into AGE_BUCKETS. A tag with no known save date counts as the most forgotten.
+export function ageBucket(lastSavedAt, now = Date.now()) {
+  const days = ageInDays(lastSavedAt, now)
+  if (days === null) return AGE_BUCKETS.length - 1
+  return AGE_BUCKETS.findIndex((bucket) => days < bucket.maxDays)
+}
+
+// '#rgb', '#rrggbb' or 'rgb()/rgba()' -> [r, g, b], or null.
+export function parseColor(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  let match = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(text)
+  if (match) {
+    const hex = match[1].length === 3 ? [...match[1]].map((c) => c + c).join('') : match[1]
+    return [0, 2, 4].map((offset) => parseInt(hex.slice(offset, offset + 2), 16))
+  }
+  match = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(text)
+  return match ? match.slice(1, 4).map((part) => Math.min(255, Math.round(Number(part)))) : null
+}
+
+// One fill color per AGE_BUCKETS entry, stepping evenly from `fresh` (the newest bucket)
+// to `faded` (the oldest). Both come from theme variables, so the tint follows the theme.
+export function ageTintColors(fresh, faded) {
+  const from = parseColor(fresh)
+  const to = parseColor(faded)
+  const last = AGE_BUCKETS.length - 1
+  return AGE_BUCKETS.map((_, index) => {
+    if (!from || !to) return index < AGE_BUCKETS.length / 2 ? fresh : faded
+    const t = index / last
+    return `#${from.map((channel, i) => Math.round(channel + (to[i] - channel) * t).toString(16).padStart(2, '0')).join('')}`
+  })
+}
+
+// "Surprise me" weight: grows with months since the tag was last saved to and shrinks
+// with its size, but never reaches zero, so any tag can come up. Unknown dates count as
+// two years old.
+export function surpriseWeight(node, now = Date.now()) {
+  const days = ageInDays(node?.lastSavedAt, now) ?? 730
+  return (1 + days / 30.44) / Math.sqrt(Math.max(1, Number(node?.count) || 0))
+}
+
+// A weighted random tag id for "Surprise me", skipping `exclude` (the open tag) when
+// there's anything else to pick. `random` returns a number in [0, 1).
+export function pickSurpriseTag(nodes, { now = Date.now(), random = Math.random, exclude = null } = {}) {
+  const all = Array.isArray(nodes) ? nodes : []
+  const pool = all.length > 1 ? all.filter((node) => node.id !== exclude) : all
+  if (!pool.length) return null
+  const weights = pool.map((node) => surpriseWeight(node, now))
+  let roll = random() * weights.reduce((sum, weight) => sum + weight, 0)
+  for (let index = 0; index < pool.length; index += 1) {
+    roll -= weights[index]
+    if (roll < 0) return pool[index].id
+  }
+  return pool[pool.length - 1].id
+}
+
 // Circle radius in map units: grows with the square root of the bookmark count (area
 // tracks the count) and is capped so one huge tag can't swallow the map.
 export function nodeRadius(count) {

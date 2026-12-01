@@ -12,6 +12,12 @@ import {
   clampZoom,
   MIN_ZOOM,
   MAX_ZOOM,
+  AGE_BUCKETS,
+  ageBucket,
+  parseColor,
+  ageTintColors,
+  surpriseWeight,
+  pickSurpriseTag,
 } from '../src/utils/tagMap.js';
 
 const tags = (...names) => names.map((name, index) => ({ id: index + 1, name }));
@@ -151,4 +157,65 @@ test('fitting centers the circles and keeps them inside the canvas', () => {
   assert.deepEqual(fitView([], 800, 600), { x: 0, y: 0, k: 1 });
   assert.equal(clampZoom(0), MIN_ZOOM);
   assert.equal(clampZoom(100), MAX_ZOOM);
+});
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.parse('2026-11-30T12:00:00Z');
+
+test('age buckets run from the past month to over two years, unknown dates oldest', () => {
+  assert.equal(AGE_BUCKETS.length, 4);
+  assert.equal(ageBucket(NOW, NOW), 0);
+  assert.equal(ageBucket(NOW - 29 * DAY, NOW), 0);
+  assert.equal(ageBucket(NOW - 31 * DAY, NOW), 1);
+  assert.equal(ageBucket(NOW - 200 * DAY, NOW), 2);
+  assert.equal(ageBucket(NOW - 800 * DAY, NOW), 3);
+  assert.equal(ageBucket(NOW + 5 * DAY, NOW), 0, 'a future date (clock skew) is fresh');
+  assert.equal(ageBucket(null, NOW), 3);
+});
+
+test("a tag's age follows its newest bookmark's save date, not when it was tagged", () => {
+  const graph = buildTagGraph([
+    { ...bookmark(1, '2023-01-01 00:00:00', 'old', 'mixed'), updated_at: '2026-11-29 00:00:00' },
+    bookmark(2, '2026-11-20 00:00:00', 'mixed'),
+  ]);
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  assert.equal(ageBucket(byId.get('old').lastSavedAt, NOW), 3);
+  assert.equal(ageBucket(byId.get('mixed').lastSavedAt, NOW), 0);
+});
+
+test('colors parse from hex and rgb() and tint evenly from fresh to faded', () => {
+  assert.deepEqual(parseColor('#6d45ff'), [109, 69, 255]);
+  assert.deepEqual(parseColor(' #fff '), [255, 255, 255]);
+  assert.deepEqual(parseColor('rgba(28, 24, 48, 0.5)'), [28, 24, 48]);
+  assert.equal(parseColor('color-mix(in srgb, red, blue)'), null);
+  assert.deepEqual(ageTintColors('#000000', '#ffffff'), ['#000000', '#555555', '#aaaaaa', '#ffffff']);
+  // Unparseable theme values still give a fresh half and a faded half.
+  assert.deepEqual(ageTintColors('red', 'gray'), ['red', 'red', 'gray', 'gray']);
+});
+
+test('surprise weights favor older and smaller tags but never reach zero', () => {
+  const fresh = { id: 'fresh', count: 100, lastSavedAt: NOW };
+  const old = { id: 'old', count: 1, lastSavedAt: NOW - 900 * DAY };
+  assert.ok(surpriseWeight(old, NOW) > surpriseWeight(fresh, NOW) * 100);
+  assert.ok(surpriseWeight(fresh, NOW) > 0);
+  assert.ok(surpriseWeight({ id: 'big-old', count: 50, lastSavedAt: NOW - 900 * DAY }, NOW) < surpriseWeight(old, NOW));
+  assert.ok(surpriseWeight({ id: 'unknown', count: 1, lastSavedAt: null }, NOW) > surpriseWeight({ id: 'new', count: 1, lastSavedAt: NOW }, NOW));
+});
+
+test('surprise picks by weight, can land on any tag, and skips the open tag', () => {
+  const nodes = [
+    { id: 'fresh', count: 4, lastSavedAt: NOW },
+    { id: 'old', count: 1, lastSavedAt: NOW - 700 * DAY },
+  ];
+  assert.equal(pickSurpriseTag(nodes, { now: NOW, random: () => 0 }), 'fresh');
+  assert.equal(pickSurpriseTag(nodes, { now: NOW, random: () => 0.999999 }), 'old');
+  assert.equal(pickSurpriseTag(nodes, { now: NOW, random: () => 0.5 }), 'old', 'the old tag holds most of the weight');
+  assert.equal(pickSurpriseTag(nodes, { now: NOW, random: () => 0.999999, exclude: 'old' }), 'fresh');
+  assert.equal(pickSurpriseTag([nodes[0]], { now: NOW, random: () => 0.5, exclude: 'fresh' }), 'fresh', 'a lone tag can still come up');
+  assert.equal(pickSurpriseTag([], { now: NOW }), null);
+  const counts = { fresh: 0, old: 0 };
+  let seed = 1;
+  const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  for (let i = 0; i < 2000; i += 1) counts[pickSurpriseTag(nodes, { now: NOW, random })] += 1;
+  assert.ok(counts.fresh > 0 && counts.old > counts.fresh * 5, JSON.stringify(counts));
 });

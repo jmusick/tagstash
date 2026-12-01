@@ -7,6 +7,15 @@
 .tag-map-heading button { min-height: 44px; }
 .tag-map-intro { margin: 0; max-width: 75ch; color: var(--color-text-muted); }
 
+.tag-map-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; }
+.tag-map-toolbar button { min-height: 44px; }
+.tag-map-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem 0.9rem; font-size: var(--text-sm); }
+.tag-map-legend-title { color: var(--color-text-muted); }
+.tag-map-legend ul { display: flex; flex-wrap: wrap; gap: 0.4rem 0.9rem; margin: 0; padding: 0; list-style: none; }
+.tag-map-legend li { display: inline-flex; align-items: center; gap: 0.4rem; color: var(--color-text-soft); }
+/* The swatch color is set inline from the same theme-derived tint the canvas uses. */
+.tag-map-swatch { width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 1px solid var(--color-border-strong); }
+
 .tag-map-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
 .tag-map-layout.has-panel { grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); }
 

@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { forceSimulation, forceLink, forceManyBody, forceCollide, forceX, forceY } from 'd3-force'
 import { ZoomIn, ZoomOut, Maximize2 } from 'lucide-react'
-import { tagNeighbors, nodeRadius, linkWidth, alwaysLabeledTags, fitView, clampZoom } from '../utils/tagMap'
+import { tagNeighbors, nodeRadius, linkWidth, alwaysLabeledTags, fitView, clampZoom, ageBucket, formatSavedAgo } from '../utils/tagMap'
 
 // Canvas drawing of the tag graph (issue #224). Canvas rather than SVG or a graph
 // component: the CSP (style-src 'self') blocks injected styles, and canvas copes with
 // thousands of lines. d3-force only computes positions; hit-testing, labels, pan and
 // zoom are done here. Colors come from the theme's CSS variables and are re-read
-// whenever <html data-theme> changes.
+// whenever <html data-theme> changes. Each circle is filled with its age tint (issue
+// #225, `ageColors` from the page, which also draws the legend), so selection and hover
+// show as outlines rather than fills.
 
 const COLOR_VARS = {
   link: '--color-border-strong',
   linkActive: '--color-primary',
+  selectRing: '--color-primary-strong',
   node: '--color-tag-bg',
-  nodeEdge: '--color-tag-edge',
-  nodeActive: '--color-primary',
-  nodeNeighbor: '--color-tag-bg-hover',
   favorite: '--color-marigold',
   text: '--color-text',
   halo: '--color-panel',
@@ -47,7 +47,7 @@ const toWorld = (st, point) => ({
   y: (point.y - st.height / 2 - st.view.y) / st.view.k,
 })
 
-export default function TagMapCanvas({ graph, favorites, selected, onSelect, centerRequest, reducedMotion }) {
+export default function TagMapCanvas({ graph, favorites, ageColors, selected, onSelect, centerRequest, reducedMotion }) {
   const stageRef = useRef(null)
   const canvasRef = useRef(null)
   const [tooltip, setTooltip] = useState(null)
@@ -55,6 +55,8 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
   const [arranging, setArranging] = useState(reducedMotion)
   // Everything the drawing and pointer code mutates lives here, outside React state,
   // so a simulation tick or a pointer move never re-renders the page.
+  // centerOn is defined after startLoop (it needs animateView); the loop reaches it here.
+  const centerOnRef = useRef(null)
   const stateRef = useRef({
     nodes: [],
     links: [],
@@ -71,7 +73,11 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
     colors: null,
     selected: null,
     favorites: new Set(),
+    ageColors: [],
     hover: null,
+    // A tag picked from outside the canvas while the layout is still settling; the map
+    // centers on it again once the layout is done.
+    pendingCenter: null,
     reducedMotion: false,
     pointers: new Map(),
     press: null,
@@ -114,6 +120,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
       ctx.stroke()
     }
 
+    const now = Date.now()
     for (const node of st.nodes) {
       if (!Number.isFinite(node.x)) continue
       const isSelected = node.id === sel
@@ -122,16 +129,30 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
       ctx.globalAlpha = dimmed(node) && !isHover ? 0.22 : 1
       ctx.beginPath()
       ctx.arc(node.x, node.y, node.r, 0, Math.PI * 2)
-      ctx.fillStyle = isSelected ? colors.nodeActive : isNear ? colors.nodeNeighbor : colors.node
+      ctx.fillStyle = st.ageColors[ageBucket(node.lastSavedAt, now)] || colors.node
       ctx.fill()
-      ctx.lineWidth = (isSelected || isHover || isNear ? 2.5 : 1.25) / view.k
-      ctx.strokeStyle = isHover ? colors.text : isSelected || isNear ? colors.nodeActive : colors.nodeEdge
+      // The fill is the age tint, so the selected tag, its neighbors and the hovered
+      // circle are marked by a text-colored outline; the rest get a thin panel-colored
+      // edge that keeps touching circles apart.
+      const marked = isSelected || isHover || isNear
+      ctx.lineWidth = (isSelected ? 3.5 : isHover ? 2.5 : isNear ? 1.5 : 1.25) / view.k
+      ctx.strokeStyle = marked ? colors.text : colors.halo
       ctx.stroke()
-      if (st.favorites.has(node.id)) {
+      const favorite = st.favorites.has(node.id)
+      if (favorite) {
         ctx.beginPath()
         ctx.arc(node.x, node.y, node.r + 3.5 / view.k, 0, Math.PI * 2)
         ctx.lineWidth = 2 / view.k
         ctx.strokeStyle = colors.favorite
+        ctx.stroke()
+      }
+      if (isSelected) {
+        // A ring of its own, outside any favorite ring, so the selected tag can't be
+        // mistaken for one of its outlined neighbors.
+        ctx.beginPath()
+        ctx.arc(node.x, node.y, node.r + (favorite ? 8 : 5) / view.k, 0, Math.PI * 2)
+        ctx.lineWidth = 2.5 / view.k
+        ctx.strokeStyle = colors.selectRing
         ctx.stroke()
       }
     }
@@ -203,8 +224,14 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
         if (st.autoFit && !st.press && !st.pinch) applyFit(reduced || done ? 1 : 0.2)
         draw()
       }
-      if (done) setArranging(false)
-      else st.loopFrame = requestAnimationFrame(step)
+      if (done) {
+        setArranging(false)
+        if (st.pendingCenter) {
+          const name = st.pendingCenter
+          st.pendingCenter = null
+          centerOnRef.current?.(name)
+        }
+      } else st.loopFrame = requestAnimationFrame(step)
     }
     st.loopFrame = requestAnimationFrame(step)
   }, [applyFit, draw])
@@ -237,9 +264,10 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
     const st = stateRef.current
     st.selected = selected
     st.favorites = favorites
+    st.ageColors = ageColors
     st.reducedMotion = reducedMotion
     requestDraw()
-  }, [selected, favorites, reducedMotion, requestDraw])
+  }, [selected, favorites, ageColors, reducedMotion, requestDraw])
 
   // Build or rebuild the layout when the graph changes.
   useEffect(() => {
@@ -349,16 +377,26 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
     }
   }, [applyFit, draw, requestDraw])
 
-  // Move the map to a tag picked outside the canvas (a tag chip in the panel).
-  useEffect(() => {
-    if (!centerRequest) return
+  // Move the map to a tag picked outside the canvas (a tag chip in the panel, or
+  // "Surprise me"). With reduced motion animateView jumps instead of panning.
+  const centerOn = useCallback((name) => {
     const st = stateRef.current
-    const node = st.nodeById.get(centerRequest.name)
+    const node = st.nodeById.get(name)
     if (!node || !Number.isFinite(node.x)) return
     st.autoFit = false
     const k = Math.max(st.view.k, 1)
     animateView({ x: -node.x * k, y: -node.y * k, k })
-  }, [centerRequest, animateView])
+  }, [animateView])
+  useEffect(() => { centerOnRef.current = centerOn }, [centerOn])
+
+  useEffect(() => {
+    if (!centerRequest) return
+    const st = stateRef.current
+    // Still settling (behind "Arranging…" with reduced motion): the circle will move,
+    // so center again once the layout is done.
+    st.pendingCenter = st.sim && st.sim.alpha() >= st.sim.alphaMin() ? centerRequest.name : null
+    centerOn(centerRequest.name)
+  }, [centerRequest, centerOn])
 
   const pointerPosition = (event) => {
     const rect = canvasRef.current.getBoundingClientRect()
@@ -393,6 +431,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
     st.view.x = point.x - st.width / 2 - world.x * k
     st.view.y = point.y - st.height / 2 - world.y * k
     st.autoFit = false
+    st.pendingCenter = null
     requestDraw()
   }, [requestDraw])
 
@@ -417,7 +456,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
       canvasRef.current.style.cursor = node ? 'pointer' : ''
       requestDraw()
     }
-    setTooltip(node ? { name: node.name, count: node.count, x: point.x, y: point.y } : null)
+    setTooltip(node ? { name: node.name, count: node.count, lastSavedAt: node.lastSavedAt, x: point.x, y: point.y } : null)
   }
 
   const releaseDrag = (press) => {
@@ -436,6 +475,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
     st.pointers.set(event.pointerId, point)
     cancelAnimationFrame(st.viewFrame)
     st.viewFrame = 0
+    st.pendingCenter = null
 
     if (st.pointers.size === 2) {
       // Second finger: switch to pinch zoom around the midpoint.
@@ -530,6 +570,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
   const fitAll = () => {
     const st = stateRef.current
     st.autoFit = true
+    st.pendingCenter = null
     animateView(fitView(st.nodes, st.width, st.height))
   }
 
@@ -542,7 +583,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
         ref={canvasRef}
         className="tag-map-canvas"
         role="img"
-        aria-label={`Map of ${graph.nodes.length} ${tagWord} and ${graph.links.length} ${lineWord}. Circles are tags, sized by bookmark count; lines join tags used on the same bookmarks.`}
+        aria-label={`Map of ${graph.nodes.length} ${tagWord} and ${graph.links.length} ${lineWord}. Circles are tags, sized by bookmark count and tinted by how long since anything was saved to them; lines join tags used on the same bookmarks.`}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={(event) => endPointer(event, false)}
@@ -552,6 +593,7 @@ export default function TagMapCanvas({ graph, favorites, selected, onSelect, cen
       {tooltip && (
         <div className="tag-map-tooltip" aria-hidden="true" style={{ left: tooltip.x, top: tooltip.y }}>
           <strong>{tooltip.name}</strong> · {tooltip.count} bookmark{tooltip.count === 1 ? '' : 's'}
+          {Number.isFinite(tooltip.lastSavedAt) && <> · last {formatSavedAgo(new Date(tooltip.lastSavedAt).toISOString())}</>}
         </div>
       )}
       {arranging && <p className="tag-map-status" role="status">Arranging {graph.nodes.length} {tagWord}…</p>}
