@@ -27,6 +27,7 @@ const Settings = lazy(() => import('./components/Settings'))
 const TagsPage = lazy(() => import('./components/TagsPage'))
 const TrashPage = lazy(() => import('./components/TrashPage'))
 const DuplicatesPage = lazy(() => import('./components/DuplicatesPage'))
+const TagMapPage = lazy(() => import('./components/TagMapPage'))
 const PolicyPage = lazy(() => import('./components/PolicyPage'))
 const SupportPage = lazy(() => import('./components/SupportPage'))
 const FeaturesPage = lazy(() => import('./components/FeaturesPage'))
@@ -52,7 +53,7 @@ import ActionInfo from './components/ActionInfo'
 import { displayUrl, formatSavedDate } from './utils/bookmarkDisplay'
 import { isSnapshotPath, removeProfileSnapshot } from './utils/profileSnapshot'
 import { SHARE_TARGET_PATH, peekSharedLink, clearSharedLink } from './utils/shareTarget'
-import { Settings as SettingsIcon, Bookmark as BookmarkIcon, Plus, Pencil, Trash2, Star, X, RefreshCw, Globe, Scissors, FileText, Eye, EyeOff, Tags, Shuffle, Link2, ExternalLink } from 'lucide-react'
+import { Settings as SettingsIcon, Bookmark as BookmarkIcon, Plus, Pencil, Trash2, Star, X, RefreshCw, Globe, Scissors, FileText, Eye, EyeOff, Tags, Shuffle, Link2, ExternalLink, Waypoints } from 'lucide-react'
 
 const FREE_BOOKMARK_LIMIT = 50
 // Help text under both note fields (add and edit).
@@ -118,11 +119,20 @@ function App() {
   const [trashNotice, setTrashNotice] = useState(null)
   const trashNoticeRef = useRef(null)
   const navigate = useNavigate()
-  const { pathname } = useLocation()
+  const location = useLocation()
+  const { pathname } = location
   // The profile snapshot belongs to the first page loaded; drop it on any other route.
   useLayoutEffect(() => {
     if (!isSnapshotPath(pathname)) removeProfileSnapshot()
   }, [pathname])
+  // The Tag Map hands the library one tag through route state. BookmarkBrowser reads it
+  // once on mount; clear it so a reload or a return to this history entry doesn't
+  // bring back a filter the user has since cleared.
+  useEffect(() => {
+    if (pathname === '/' && location.state?.tagFilter !== undefined) {
+      navigate('/', { replace: true, state: null })
+    }
+  }, [pathname, location.state, navigate])
   // The signed-in bookmark view had no title of its own, so it kept the previous
   // page's (e.g. "Manage Tags") and route announcements read the wrong one.
   useDocumentMeta({ title: 'Bookmarks - Tagstash', path: '/', noindex: true, enabled: !!user && pathname === '/' })
@@ -1084,6 +1094,7 @@ function App() {
   const renderHeaderNav = (active) => {
     const navItems = [
       { id: 'bookmarks', label: 'Bookmarks', Icon: BookmarkIcon, onClick: () => { navigate('/'); fetchBookmarks() } },
+      { id: 'map', label: 'Map', Icon: Waypoints, onClick: () => navigate('/map') },
       { id: 'tags', label: 'Tags', Icon: Tags, onClick: () => navigate('/tags') },
       ...(canUseDuplicateFinder(user) ? [{ id: 'duplicates', label: 'Duplicates', Icon: Link2, onClick: () => navigate('/duplicates') }] : []),
       { id: 'trash', label: 'Trash', Icon: Trash2, onClick: () => navigate('/trash') },
@@ -1242,6 +1253,35 @@ function App() {
           }
         />
         <Route
+          path="/map"
+          element={
+            user ? (
+              <div className="app">
+                <AppHeader logoSrc={logoSrc} onLogoClick={handleLogoClick} theme={theme} onSelectTheme={selectTheme}>
+                  {renderHeaderNav('map')}
+                </AppHeader>
+                <main id="main" tabIndex={-1} className="app-main settings-page-main">
+                  <div className="main-content settings-page-content settings-page-content--full">
+                    <TagMapPage
+                      bookmarks={bookmarks}
+                      loading={loading}
+                      loadError={error === 'Failed to fetch bookmarks'}
+                      refreshing={refreshing}
+                      onRefresh={handleRefreshBookmarks}
+                      linkTarget={linkTarget}
+                      onShowInLibrary={(tagName) => navigate('/', { state: { tagFilter: tagName } })}
+                    />
+                  </div>
+                </main>
+                <AppFooter version={version}>
+                  <Link className="footer-privacy-link" to="/privacy">Privacy Policy</Link>
+                  <Link className="footer-privacy-link" to="/support">Support</Link>
+                </AppFooter>
+              </div>
+            ) : homeElement
+          }
+        />
+        <Route
           path="/trash"
           element={
             user ? (
@@ -1287,6 +1327,9 @@ function App() {
                     key={browserResetKey}
                     bookmarks={bookmarks}
                     loading={loading}
+                    // The Tag Map's "Show in library" opens the library filtered by one tag.
+                    // Route state, not the URL: library filters never go in the address.
+                    initialSelectedTags={typeof location.state?.tagFilter === 'string' ? [location.state.tagFilter] : undefined}
                     linkTarget={linkTarget}
                     tagsRefreshKey={tagsRefreshKey}
                     onTagFavoriteToggle={handleTagFavoriteToggle}

@@ -11,7 +11,7 @@
 export const SESSION_HINT_KEY = 'tagstash-session-hint'
 
 // Routes whose content depends on being signed in; the rest render the same either way.
-export const SIGNED_IN_PATHS = new Set(['/', '/settings', '/tags', '/trash', '/duplicates', '/share'])
+export const SIGNED_IN_PATHS = new Set(['/', '/settings', '/tags', '/trash', '/duplicates', '/map', '/share'])
 
 export function expectSignedIn() {
   if (typeof document === 'undefined') return false

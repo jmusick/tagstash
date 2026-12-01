@@ -45,6 +45,6 @@ test('blocked storage and server-side rendering fall back to signed out without 
 })
 
 test('only routes that differ by auth state get the blank loading screen', () => {
-  for (const path of ['/', '/settings', '/tags', '/trash', '/duplicates', '/share']) assert.ok(SIGNED_IN_PATHS.has(path), path)
+  for (const path of ['/', '/settings', '/tags', '/trash', '/duplicates', '/map', '/share']) assert.ok(SIGNED_IN_PATHS.has(path), path)
   for (const path of ['/features', '/pricing', '/u/someone', '/privacy']) assert.ok(!SIGNED_IN_PATHS.has(path), path)
 })
