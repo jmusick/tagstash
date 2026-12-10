@@ -157,6 +157,28 @@ test('extension bearer auth remains compatible, and cookie/bearer token types ca
   } finally { env.sqlite.close(); }
 });
 
+test('an existing website session does not block extension password login', async () => {
+  const env = await createAuthEnv();
+  try {
+    const Cookie = cookieFrom(await login(env));
+    const Origin = 'moz-extension://tagstash-test';
+    const headers = { Cookie, Origin };
+    const response = await login(env, headers);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('Set-Cookie'), null);
+    assert.equal(response.headers.get('Access-Control-Allow-Credentials'), null);
+    const { token } = await response.json();
+    assert.ok(token);
+    assert.equal((await call(env, 'auth/me', { headers: { Authorization: `Bearer ${token}` } })).status, 200);
+
+    const invalidLogin = await call(env, 'auth/login', { method: 'POST', headers,
+      body: { email: 'session@example.com', password: 'wrong-password' } });
+    assert.equal(invalidLogin.status, 401);
+    assert.equal((await login(env, { ...headers, 'X-Tagstash-Client': 'web' })).status, 403);
+    assert.equal((await call(env, 'auth/logout', { method: 'POST', headers })).status, 403);
+  } finally { env.sqlite.close(); }
+});
+
 test('legacy tokens upgrade to cookies and logout clears the session with matching attributes', async () => {
   const env = await createAuthEnv();
   try {

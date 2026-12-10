@@ -5924,12 +5924,15 @@ export const onRequestOptions = async ({ request, env }) =>
 
 export async function onRequest(context) {
   const { request, env } = context;
+  const { pathname } = new URL(request.url);
   const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
-  const webhook = new URL(request.url).pathname === '/api/billing/webhook';
+  const webhook = pathname === '/api/billing/webhook';
+  const passwordLogin = request.method === 'POST' && pathname === '/api/auth/login';
   // A custom header + verified web origin prevents form and cross-origin login CSRF.
   // Explicit bearer requests never authenticate through cookies. Stripe verifies its signature.
+  // Older extensions can send a website cookie during login. Password login does not use it.
   const needsProof = isWebClient(request) ||
-    (unsafe && !webhook && !getBearerToken(request) && !!getSessionCookie(request));
+    (unsafe && !webhook && !passwordLogin && !getBearerToken(request) && !!getSessionCookie(request));
   const response = needsProof && !hasWebRequestProof(request, env)
     ? jsonResponse({ error: 'Invalid web request origin' }, 403)
     : await routeRequest(context);
