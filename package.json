@@ -32,7 +32,7 @@
     "test:a11y": "node scripts/a11y-audit.mjs"
   },
   "dependencies": {
-    "axios": "^1.21.1",
+    "axios": "^1.22.0",
     "bcryptjs": "^3.0.3",
     "d3-force": "^3.0.1",
     "jose": "^6.2.18",
