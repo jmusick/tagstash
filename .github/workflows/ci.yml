@@ -17,11 +17,11 @@ concurrency:
 jobs:
   baseline:
     name: Baseline
-    uses: jmusick/ci/.github/workflows/baseline.yml@a8ac9c292577382c63e5a38af58d38a4cd6f8504 # v0.3.0
+    uses: jmusick/ci/.github/workflows/baseline.yml@02699e10790e534b97384bca006c6c7233acec23 # v0.4.0
 
   web-app:
     name: Web app
-    uses: jmusick/ci/.github/workflows/web-app.yml@a8ac9c292577382c63e5a38af58d38a4cd6f8504 # v0.3.0
+    uses: jmusick/ci/.github/workflows/web-app.yml@02699e10790e534b97384bca006c6c7233acec23 # v0.4.0
     with:
       lint-command: npm run lint
       test-command: npm test
